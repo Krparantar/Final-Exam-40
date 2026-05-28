@@ -150,6 +150,7 @@ function AppContent() {
               <NavLink to="/admin/dashboard" className={navLinkClass}>Dashboard</NavLink>
               <NavLink to="/admin/accounts" className={navLinkClass}>Manage Accounts</NavLink>
               <NavLink to="/admin/student-records" className={navLinkClass}>Student Records</NavLink>
+              <NavLink to="/admin/data" className={navLinkClass}>Data Management</NavLink>
               <NavLink to="/admin/certificate-templates" className={navLinkClass}>Certificate Templates</NavLink>
               <NavLink to="/admin/certificates" className={navLinkClass}>Generate Certificate</NavLink>
               <NavLink to="/admin/certificate-scan" className={navLinkClass}>Verify Certificate</NavLink>

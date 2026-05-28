@@ -132,9 +132,15 @@ const RecollectionScheduleManager = () => {
 
   const handleDelete = async (id) => {
     try {
-      await api.delete(`/admin/recollections/${id}`);
+      const response = await api.delete(`/admin/recollections/${id}`);
       setRecollections((current) => current.filter((recollection) => recollection._id !== id));
-      toast.success('Recollection schedule deleted');
+      const notification = response.data?.emailNotification;
+      if (notification) {
+        const notified = notification.sent + notification.previewed;
+        toast.success(`Recollection schedule deleted. ${notified}/${notification.matchedStudents} student email notifications prepared.`);
+      } else {
+        toast.success('Recollection schedule deleted');
+      }
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to delete recollection schedule');
     }

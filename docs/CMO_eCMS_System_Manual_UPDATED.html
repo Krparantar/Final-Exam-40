@@ -1,0 +1,503 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Campus Ministries System Operations Manual</title><style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#111827;line-height:1.45;margin:42px;}
+h1{font-size:28px;color:#24366f;border-bottom:3px solid #3a53a5;padding-bottom:10px;}
+h2{font-size:21px;color:#3a53a5;margin-top:28px;border-bottom:1px solid #d1d5db;padding-bottom:5px;}
+h3{font-size:17px;color:#111827;margin-top:20px;}
+p,li,td,th{font-size:11.5px;} table{border-collapse:collapse;width:100%;margin:12px 0 20px;} th,td{border:1px solid #d1d5db;padding:6px;vertical-align:top;} th{background:#edf0f7;text-align:left;} pre{background:#f3f4f6;border:1px solid #d1d5db;padding:10px;white-space:pre-wrap;font-size:10px;} code{font-family:Menlo,Consolas,monospace;background:#f3f4f6;padding:1px 3px;border-radius:3px;} ul,ol{margin-top:4px;} @page{margin:0.55in;}
+</style></head><body><h1>Campus Ministries System Operations Manual</h1>
+<h2>1. System Overview</h2>
+<p>The Campus Ministries System is a full-stack web application for Xavier University Ateneo de Cagayan's Campus Ministries Office. It supports student formation workflows including account management, student records, recollection schedules, CMO events, evaluations, certificate templates, QR-enabled certificate generation, certificate verification, reporting, email notifications, and automated backups.</p>
+<p>The system is implemented as a Docker-based local/on-premises deployment with:</p>
+<ul>
+<li>React 18 and Vite frontend</li>
+<li>Tailwind CSS styling</li>
+<li>Node.js and Express backend</li>
+<li>MongoDB 6 database</li>
+<li>Mongoose data models</li>
+<li>JWT authentication</li>
+<li>Google OAuth login support</li>
+<li>SMTP email notification support</li>
+<li>Docker Compose service orchestration</li>
+<li>Automated JSON database backups</li>
+</ul>
+<h2>2. Repository Structure</h2>
+<pre><code>CAMPUS-MINISTRY-SYSTEM-main/
+├── backend/
+│   ├── models/
+│   │   ├── CertificateRecommendation.js
+│   │   ├── Evaluation.js
+│   │   ├── Recollection.js
+│   │   ├── certTemplateSchema.js
+│   │   ├── certificatesSchema.js
+│   │   ├── eventsSchema.js
+│   │   ├── studentsSchema.js
+│   │   └── userSchema.js
+│   ├── routes/
+│   │   ├── auth.js
+│   │   ├── evaluation.js
+│   │   └── userRoutes.js
+│   ├── services/
+│   │   ├── backupService.js
+│   │   └── emailService.js
+│   ├── Dockerfile
+│   ├── package.json
+│   └── server.js
+├── backups/
+│   └── .gitkeep
+├── frontend/
+│   ├── public/assets/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── context/AuthContext.jsx
+│   │   ├── services/api.js
+│   │   ├── App.jsx
+│   │   ├── index.css
+│   │   └── index.jsx
+│   ├── Dockerfile
+│   ├── package.json
+│   ├── postcss.config.js
+│   ├── tailwind.config.js
+│   └── vite.config.js
+├── docs/
+├── docker-compose.yml
+└── .gitignore
+</code></pre>
+<h2>3. Architecture</h2>
+<pre><code>Browser
+  |
+  v
+React/Vite Frontend
+  |
+  | REST API over Axios
+  v
+Express Backend
+  |
+  | Mongoose
+  v
+MongoDB
+</code></pre>
+<p>The frontend handles screens, routing, role-based navigation, protected routes, local session state, and user feedback. The backend handles authentication, role authorization, business rules, email notifications, certificate generation, certificate verification, backups, and persistence through MongoDB.</p>
+<h2>4. Docker Deployment</h2>
+<p>The system runs with three primary Docker Compose services.</p>
+<table><thead><tr><th>Service</th><th>Purpose</th><th>Port</th></tr>
+</thead><tbody><tr><td><code>frontend</code></td><td>React/Vite web application</td><td><code>3000</code></td></tr>
+<tr><td><code>backend</code></td><td>Express REST API</td><td><code>5000</code></td></tr>
+<tr><td><code>db</code></td><td>MongoDB database</td><td><code>27017</code></td></tr>
+</tbody></table>
+<p>Important Docker Compose settings:</p>
+<ul>
+<li>MongoDB data is stored in Docker volume <code>mongo-data</code>.</li>
+<li>Backend loads SMTP variables from <code>.smtp.env</code>.</li>
+<li>Backend stores backups through the mounted folder <code>./backups:/usr/src/app/backups</code>.</li>
+<li>Backend uses <code>MONGO_URI=mongodb://admin:password123@db:27017/ecms?authSource=admin</code>.</li>
+</ul>
+<p>Common commands:</p>
+<pre><code>docker compose up -d
+docker compose up -d --build frontend backend
+docker compose ps
+docker compose logs backend
+docker compose logs frontend
+</code></pre>
+<h2>5. Environment Variables</h2>
+<h3>Backend</h3>
+<table><thead><tr><th>Variable</th><th>Purpose</th></tr>
+</thead><tbody><tr><td><code>MONGO_URI</code></td><td>MongoDB connection string</td></tr>
+<tr><td><code>JWT_SECRET</code></td><td>JWT signing secret</td></tr>
+<tr><td><code>GOOGLE_CLIENT_ID</code></td><td>Google OAuth client ID</td></tr>
+<tr><td><code>SMTP_HOST</code></td><td>SMTP server host</td></tr>
+<tr><td><code>SMTP_PORT</code></td><td>SMTP server port</td></tr>
+<tr><td><code>SMTP_SECURE</code></td><td>SMTP secure mode flag</td></tr>
+<tr><td><code>SMTP_USER</code></td><td>SMTP username</td></tr>
+<tr><td><code>SMTP_PASS</code></td><td>SMTP password or app password</td></tr>
+<tr><td><code>SMTP_FROM</code></td><td>Sender name and email</td></tr>
+<tr><td><code>BACKUP_INTERVAL_HOURS</code></td><td>Automated backup interval, default <code>24</code></td></tr>
+<tr><td><code>BACKUP_RETENTION_DAYS</code></td><td>Backup retention period, default <code>30</code></td></tr>
+<tr><td><code>BACKUP_ON_START</code></td><td>Create backup when backend starts, default <code>true</code></td></tr>
+<tr><td><code>PORT</code></td><td>Backend port</td></tr>
+</tbody></table>
+<h3>Frontend</h3>
+<table><thead><tr><th>Variable</th><th>Purpose</th></tr>
+</thead><tbody><tr><td><code>VITE_API_URL</code></td><td>API base URL</td></tr>
+<tr><td><code>VITE_GOOGLE_CLIENT_ID</code></td><td>Google OAuth client ID</td></tr>
+</tbody></table>
+<h2>6. Authentication And Session Control</h2>
+<p>The system supports email/password login and Google sign-in. After successful login, the backend returns a JWT containing the user identity and role. The frontend stores the token and sends it with protected API requests.</p>
+<p>Session controls:</p>
+<ul>
+<li>Passwords are hashed with <code>bcryptjs</code>.</li>
+<li>JWT is verified by backend middleware.</li>
+<li>Protected routes are enforced in <code>ProtectedRoute.jsx</code>.</li>
+<li>Users are logged out after 5 minutes of inactivity.</li>
+<li>Unauthorized API responses clear the session and return the user to login.</li>
+</ul>
+<h2>7. Roles And Access</h2>
+<table><thead><tr><th>Role</th><th>Main Route</th><th>Access</th></tr>
+</thead><tbody><tr><td><code>student</code></td><td><code>/student/dashboard</code></td><td>Student dashboard, profile, recollections, evaluations, certificates</td></tr>
+<tr><td><code>student_assistant</code></td><td><code>/student/dashboard</code></td><td>Student access plus certificate verification scanner</td></tr>
+<tr><td><code>staff</code></td><td><code>/formator/dashboard</code></td><td>Formator dashboard, student records, certificate tools, scoped recollections</td></tr>
+<tr><td><code>admin</code></td><td><code>/admin/dashboard</code></td><td>Full dashboard, account management, student records, certificates, reports, backups</td></tr>
+</tbody></table>
+<p>The route group <code>/api/faculty</code> and <code>/api/formator</code> both use the formator/staff router for compatibility.</p>
+<h2>8. Main Features</h2>
+<h3>Authentication</h3>
+<ul>
+<li>Email/password login</li>
+<li>Google OAuth login</li>
+<li>Password reset flow</li>
+<li>Role-based redirection</li>
+<li>Automatic inactivity logout</li>
+</ul>
+<h3>Account Management</h3>
+<ul>
+<li>Admin can create, edit, activate, deactivate, promote, and delete admin/formator accounts.</li>
+<li>Formators can be promoted to admin.</li>
+<li>Admin succession rule prevents the system from having zero active admins.</li>
+<li>Admin account deletion requires a second confirmation by typing <code>DELETE</code>.</li>
+<li>A logged-in admin cannot delete their own account.</li>
+</ul>
+<h3>Student Records</h3>
+<ul>
+<li>Admin and formator users can view student records.</li>
+<li>Student profile fields include student ID, email, name, college, department/course, year standing, role, and certificate count.</li>
+<li>Student assistant role can be assigned or removed.</li>
+</ul>
+<h3>Recollections And CMO Events</h3>
+<ul>
+<li>Admin/formator can create CMO event dates.</li>
+<li>Admin/formator can create recollection schedules.</li>
+<li>Past dates are blocked for event creation and update.</li>
+<li>Students only see schedules matching their course/department and year level.</li>
+<li>Students can register for eligible recollections.</li>
+<li>Registrants can be viewed by admin/formator.</li>
+</ul>
+<h3>Email Notifications</h3>
+<p>SMTP notifications are sent when:</p>
+<ul>
+<li>A matching recollection schedule is created.</li>
+<li>A matching CMO event/recollection is deleted.</li>
+</ul>
+<p>Notification targeting uses:</p>
+<ul>
+<li>Student role <code>student</code> or <code>student_assistant</code></li>
+<li>Active or non-inactive status</li>
+<li>Matching department/course</li>
+<li>Matching <code>yearStanding</code> or batch year</li>
+</ul>
+<p>If SMTP is not configured, emails are previewed in backend logs instead of being sent.</p>
+<h3>Evaluations</h3>
+<ul>
+<li>Admin/formator can create evaluation forms.</li>
+<li>Students can enroll in or answer evaluations.</li>
+<li>Submissions are stored inside the evaluation document.</li>
+<li>Data Management shows recent submissions and CSV export.</li>
+</ul>
+<h3>Certificates</h3>
+<ul>
+<li>Admin/formator can manage certificate templates.</li>
+<li>Certificates can be generated for students.</li>
+<li>Certificate records include event metadata, QR data, QR code image, status, template data, and issuing user.</li>
+<li>Students can view and download certificates.</li>
+<li>Admin/formator/student assistant can verify certificates through scanner or manual code entry.</li>
+</ul>
+<h3>Automated Backup Management</h3>
+<ul>
+<li>Backend automatically creates database backups on startup.</li>
+<li>Backend automatically creates backups every <code>BACKUP_INTERVAL_HOURS</code>, default 24 hours.</li>
+<li>Backups are retained for <code>BACKUP_RETENTION_DAYS</code>, default 30 days.</li>
+<li>Backup files are saved in <code>backups/</code>.</li>
+<li>Admin can view Backup History in Data Management.</li>
+<li>Admin can download backup JSON files for off-server storage.</li>
+<li>Backup files are ignored by git because they contain sensitive data.</li>
+</ul>
+<h2>9. Data Models</h2>
+<h3>User</h3>
+<p>File: <code>backend/models/userSchema.js</code></p>
+<p>Main fields:</p>
+<pre><code>email, password, googleId, role, status, fullName, firstName, lastName,
+studentId, college, department, major, yearStanding, batch,
+resetPasswordToken, resetPasswordExpires, assignedEvaluations,
+registeredRecollections, certificates
+</code></pre>
+<p>Allowed roles:</p>
+<pre><code>student, admin, staff, student_assistant
+</code></pre>
+<h3>Recollection</h3>
+<p>File: <code>backend/models/Recollection.js</code></p>
+<p>Main fields:</p>
+<pre><code>title, description, date, venue, department, yearLevel,
+facilitator, slots, participants
+</code></pre>
+<h3>CMO Event</h3>
+<p>File: <code>backend/models/eventsSchema.js</code></p>
+<p>Main fields:</p>
+<pre><code>eventDate, department, description, batch, yearLevel,
+venue, inCharge, slots, participants, createdBy
+</code></pre>
+<h3>Evaluation</h3>
+<p>File: <code>backend/models/Evaluation.js</code></p>
+<p>Used for form creation, assigned students, questions, due dates, and embedded submissions.</p>
+<h3>Certificate</h3>
+<p>File: <code>backend/models/certificatesSchema.js</code></p>
+<p>Main fields:</p>
+<pre><code>student, eventName, eventDate, qrData, qrCode, status, issuedBy,
+templateTitle, certBgImgKey, certEventYearLevel, certEventType,
+certEventTheme, certEventVenue, certDirectorName, certSigImgKey
+</code></pre>
+<h3>Certificate Template</h3>
+<p>File: <code>backend/models/certTemplateSchema.js</code></p>
+<p>Stores reusable certificate layout and event metadata.</p>
+<h3>Certificate Recommendation</h3>
+<p>File: <code>backend/models/CertificateRecommendation.js</code></p>
+<p>Stores formator/staff recommendations for student certificate issuance.</p>
+<h2>10. Entity Relationships</h2>
+<pre><code>USER
+ |-- creates --&gt; EVALUATION
+ |-- submits --&gt; EVALUATION.submissions
+ |-- registers for --&gt; RECOLLECTION / CMO EVENT
+ |-- receives --&gt; CERTIFICATE
+ |-- issues --&gt; CERTIFICATE
+ |-- recommends --&gt; CERTIFICATE_RECOMMENDATION
+
+RECOLLECTION
+ |-- has many --&gt; participants USER[]
+
+CMO EVENT
+ |-- has many --&gt; participants USER[]
+
+EVALUATION
+ |-- has many --&gt; submissions
+</code></pre>
+<p>Important notes:</p>
+<ul>
+<li><code>USER</code> is the central collection for students, student assistants, formators, and admins.</li>
+<li><code>SUBMISSION</code> is embedded inside <code>Evaluation.submissions</code>.</li>
+<li>Recollection and CMO event participation is tracked through <code>participants</code> and <code>registeredRecollections</code>.</li>
+<li>Certificate records reference the student and the issuing admin/formator.</li>
+</ul>
+<h2>11. API Route Summary</h2>
+<h3>Authentication</h3>
+<p>Base path: <code>/api/auth</code></p>
+<table><thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr>
+</thead><tbody><tr><td><code>POST</code></td><td><code>/login</code></td><td>Email/password login</td></tr>
+<tr><td><code>POST</code></td><td><code>/google</code></td><td>Google login</td></tr>
+<tr><td><code>POST</code></td><td><code>/forgot-password</code></td><td>Request reset</td></tr>
+<tr><td><code>POST</code></td><td><code>/reset-password</code></td><td>Reset password</td></tr>
+<tr><td><code>POST</code></td><td><code>/seed</code></td><td>Seed demo users</td></tr>
+</tbody></table>
+<h3>Admin</h3>
+<p>Base path: <code>/api/admin</code></p>
+<table><thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr>
+</thead><tbody><tr><td><code>GET</code></td><td><code>/dashboard-cards</code></td><td>Dashboard cards</td></tr>
+<tr><td><code>GET</code></td><td><code>/events</code></td><td>List CMO events</td></tr>
+<tr><td><code>POST</code></td><td><code>/events</code></td><td>Create CMO event</td></tr>
+<tr><td><code>PUT</code></td><td><code>/events/:id</code></td><td>Update CMO event</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/events/:id</code></td><td>Delete CMO event and notify affected students</td></tr>
+<tr><td><code>GET</code></td><td><code>/users</code></td><td>List admin/formator accounts</td></tr>
+<tr><td><code>POST</code></td><td><code>/users</code></td><td>Create admin/formator account</td></tr>
+<tr><td><code>PUT</code></td><td><code>/users/:id</code></td><td>Update admin/formator account</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/users/:id</code></td><td>Delete account with admin succession checks</td></tr>
+<tr><td><code>GET</code></td><td><code>/students</code></td><td>List student records</td></tr>
+<tr><td><code>POST</code></td><td><code>/students</code></td><td>Create student record</td></tr>
+<tr><td><code>PUT</code></td><td><code>/students/:id</code></td><td>Update student record</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/students/:id</code></td><td>Delete student record</td></tr>
+<tr><td><code>GET</code></td><td><code>/recollections</code></td><td>List recollection schedules</td></tr>
+<tr><td><code>POST</code></td><td><code>/recollections</code></td><td>Create recollection and notify matching students</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/recollections/:id</code></td><td>Delete recollection and notify affected students</td></tr>
+<tr><td><code>GET</code></td><td><code>/recollections/:id</code></td><td>View registrants</td></tr>
+<tr><td><code>GET</code></td><td><code>/evaluations</code></td><td>List evaluations</td></tr>
+<tr><td><code>POST</code></td><td><code>/evaluations</code></td><td>Create evaluation</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/evaluations/:id</code></td><td>Delete evaluation</td></tr>
+<tr><td><code>GET</code></td><td><code>/certificate-templates</code></td><td>List templates</td></tr>
+<tr><td><code>POST</code></td><td><code>/certificate-templates</code></td><td>Create template</td></tr>
+<tr><td><code>PUT</code></td><td><code>/certificate-templates/:id</code></td><td>Update template</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/certificate-templates/:id</code></td><td>Delete template</td></tr>
+<tr><td><code>POST</code></td><td><code>/certificates</code></td><td>Generate certificate</td></tr>
+<tr><td><code>POST</code></td><td><code>/certificates/verify</code></td><td>Verify certificate</td></tr>
+<tr><td><code>GET</code></td><td><code>/submissions</code></td><td>List submissions</td></tr>
+<tr><td><code>GET</code></td><td><code>/export-csv</code></td><td>Export CSV</td></tr>
+<tr><td><code>GET</code></td><td><code>/backups</code></td><td>List automated backups</td></tr>
+<tr><td><code>GET</code></td><td><code>/backups/:fileName/download</code></td><td>Download backup</td></tr>
+</tbody></table>
+<h3>Formator</h3>
+<p>Base path: <code>/api/formator</code></p>
+<table><thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr>
+</thead><tbody><tr><td><code>GET</code></td><td><code>/dashboard</code></td><td>Formator dashboard</td></tr>
+<tr><td><code>POST</code></td><td><code>/certificate-recommendations</code></td><td>Recommend certificate</td></tr>
+</tbody></table>
+<h3>Student</h3>
+<p>Base path: <code>/api/student</code></p>
+<table><thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr>
+</thead><tbody><tr><td><code>GET</code></td><td><code>/dashboard</code></td><td>Student dashboard</td></tr>
+<tr><td><code>GET</code></td><td><code>/profile</code></td><td>Get student profile</td></tr>
+<tr><td><code>PUT</code></td><td><code>/profile</code></td><td>Update student profile</td></tr>
+<tr><td><code>POST</code></td><td><code>/recollections/:id/participate</code></td><td>Register for recollection</td></tr>
+<tr><td><code>POST</code></td><td><code>/evaluations/:id/enroll</code></td><td>Enroll in evaluation</td></tr>
+<tr><td><code>POST</code></td><td><code>/evaluations/:id/submit</code></td><td>Submit evaluation</td></tr>
+</tbody></table>
+<h2>12. Frontend Screens</h2>
+<table><thead><tr><th>Component</th><th>Purpose</th></tr>
+</thead><tbody><tr><td><code>Login.jsx</code></td><td>Login and Google sign-in</td></tr>
+<tr><td><code>AdminDashboard.jsx</code></td><td>Dashboard and CMO event manager</td></tr>
+<tr><td><code>FacultyDashboard.jsx</code></td><td>Reuses admin dashboard for formator dashboard</td></tr>
+<tr><td><code>ManageAccounts.jsx</code></td><td>Admin/formator account management</td></tr>
+<tr><td><code>StudentRecords.jsx</code></td><td>Student records and student assistant role management</td></tr>
+<tr><td><code>StudentDashboard.jsx</code></td><td>Student recollections, evaluations, and certificates</td></tr>
+<tr><td><code>StudentProfile.jsx</code></td><td>Student profile completion</td></tr>
+<tr><td><code>EvaluationBuilder.jsx</code></td><td>Evaluation creation and management</td></tr>
+<tr><td><code>EvaluationForm.jsx</code></td><td>Student evaluation answering</td></tr>
+<tr><td><code>RecollectionScheduleManager.jsx</code></td><td>Recollection schedule creation/listing</td></tr>
+<tr><td><code>RecollectionRegistrants.jsx</code></td><td>Participant/registrant list</td></tr>
+<tr><td><code>CertificateTemplates.jsx</code></td><td>Certificate template management</td></tr>
+<tr><td><code>CertificateGenerator.jsx</code></td><td>Certificate generation</td></tr>
+<tr><td><code>CertificateScanner.jsx</code></td><td>Certificate verification</td></tr>
+<tr><td><code>DataManagement.jsx</code></td><td>Reports, CSV export, backup history, backup download</td></tr>
+</tbody></table>
+<h2>13. Core Workflows</h2>
+<h3>Login</h3>
+<pre><code>User enters credentials or Google login
+Frontend sends request to backend
+Backend validates identity
+Backend returns JWT and user role
+Frontend routes user to role dashboard
+</code></pre>
+<h3>Admin Succession</h3>
+<pre><code>Admin opens Manage Accounts
+Admin promotes a formator to admin
+System confirms another active admin exists
+Retiring admin can be deactivated or deleted
+System blocks changes that would leave zero active admins
+</code></pre>
+<h3>Admin Account Deletion</h3>
+<pre><code>Admin clicks Delete
+System shows first confirmation
+If target account is admin, system asks user to type DELETE
+Backend verifies at least one active admin will remain
+Account is deleted only if the rule passes
+</code></pre>
+<h3>Recollection Creation Notification</h3>
+<pre><code>Admin/Formator creates schedule
+Backend saves schedule
+Backend finds matching active students by course/department and year level
+Backend sends SMTP email or logs email preview
+Frontend shows how many student notifications were prepared
+</code></pre>
+<h3>Recollection Deletion Notification</h3>
+<pre><code>Admin/Formator deletes CMO event or recollection
+Backend finds affected students by course/department and year level
+Backend sends deletion email or logs preview
+Backend removes deleted schedule from registeredRecollections
+Frontend shows notification count
+</code></pre>
+<h3>Certificate Verification</h3>
+<pre><code>Admin/Formator/Student Assistant opens scanner
+Scanner or manual code captures QR data
+Frontend sends QR data to backend
+Backend finds certificate record
+Frontend displays valid or invalid certificate result
+</code></pre>
+<h3>Automated Backup</h3>
+<pre><code>Backend starts
+MongoDB connects
+Seed/update routines finish
+Automated backup starts if BACKUP_ON_START=true
+Backend creates JSON snapshot in backups/
+Interval timer creates another backup every BACKUP_INTERVAL_HOURS
+Expired backups older than BACKUP_RETENTION_DAYS are removed
+Admin views and downloads backups from Data Management
+</code></pre>
+<h2>14. Backup And Recovery Operations</h2>
+<p>The system currently supports automated backup creation and backup download. Restore is intentionally not exposed in the UI because restoring is destructive and should be handled by an administrator or IT personnel with proper approval.</p>
+<p>Backup files include:</p>
+<ul>
+<li>users</li>
+<li>recollections</li>
+<li>evaluations</li>
+<li>certificates</li>
+<li>certificate templates</li>
+<li>certificate recommendations</li>
+<li>CMO events</li>
+</ul>
+<p>Backup storage:</p>
+<pre><code>backups/cms-backup-YYYY-MM-DDTHH-MM-SS-msZ.json
+</code></pre>
+<p>Recommended operational policy:</p>
+<ol>
+<li>Keep automated backups enabled.</li>
+<li>Download copies regularly from Data Management.</li>
+<li>Store copies in approved school storage, external drive, or NAS.</li>
+<li>Keep backup files private because they contain student and account data.</li>
+<li>Let IT personnel perform restore operations after approval.</li>
+</ul>
+<h2>15. Email Notification Operations</h2>
+<p>SMTP settings are loaded from <code>.smtp.env</code> through Docker Compose.</p>
+<p>Example:</p>
+<pre><code>SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=sender@my.xu.edu.ph
+SMTP_PASS=google-app-password
+SMTP_FROM=Campus Ministries Office &lt;sender@my.xu.edu.ph&gt;
+</code></pre>
+<p>If SMTP is missing, backend logs show:</p>
+<pre><code>[Email preview] SMTP is not configured. Email was not sent.
+</code></pre>
+<h2>16. Security Notes</h2>
+<ul>
+<li>Use strong production JWT secrets.</li>
+<li>Use official school SMTP credentials or approved SMTP relay.</li>
+<li>Use Google app passwords only when allowed by school Google Workspace policy.</li>
+<li>Keep <code>.smtp.env</code> out of git.</li>
+<li>Keep backup JSON files out of git.</li>
+<li>Restrict access to backup files.</li>
+<li>Restrict MongoDB exposure in production.</li>
+<li>Use HTTPS with a reverse proxy in production.</li>
+<li>Protect seed/demo endpoints before production deployment.</li>
+</ul>
+<h2>17. Known Limitations</h2>
+<ul>
+<li>Restore backup is not yet available in the UI.</li>
+<li>Automated backups are JSON snapshots, not binary <code>mongodump</code> archives.</li>
+<li>Email sending depends on valid SMTP credentials and school Google Workspace permissions.</li>
+<li>Vite is used for the frontend container; production should ideally serve a built static frontend through Nginx or another static server.</li>
+<li><code>frontend/dist</code> is generated build output.</li>
+</ul>
+<h2>18. Developer And Maintenance Commands</h2>
+<p>Frontend:</p>
+<pre><code>cd frontend
+npm install
+npm run dev
+npm run build
+</code></pre>
+<p>Backend:</p>
+<pre><code>cd backend
+npm install
+npm start
+</code></pre>
+<p>Docker:</p>
+<pre><code>docker compose up -d
+docker compose up -d --build frontend backend
+docker compose ps
+docker compose logs backend
+docker compose logs frontend
+</code></pre>
+<p>Validation:</p>
+<pre><code>node -c backend/server.js
+node -c backend/routes/userRoutes.js
+node -c backend/services/backupService.js
+cd frontend &amp;&amp; npm run build
+</code></pre>
+<h2>19. Production Readiness Recommendations</h2>
+<p>Before production deployment:</p>
+<ol>
+<li>Replace demo credentials and demo JWT secret.</li>
+<li>Use HTTPS through a reverse proxy.</li>
+<li>Use strong MongoDB credentials.</li>
+<li>Restrict MongoDB network exposure.</li>
+<li>Store secrets in environment-specific secret management.</li>
+<li>Configure official SMTP or school SMTP relay.</li>
+<li>Download and store automated backups off-server.</li>
+<li>Add restore tooling with strict confirmation and IT approval.</li>
+<li>Add audit logs for account changes, certificate generation, deletions, and backup downloads.</li>
+<li>Add automated tests for login, recollection registration, email notification, certificate verification, and backup listing.</li>
+</ul>
+</body></html>

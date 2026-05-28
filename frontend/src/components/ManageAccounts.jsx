@@ -11,8 +11,6 @@ const emptyAccount = {
   status: 'active'
 };
 
-const MAIN_ADMIN_EMAIL = 'dfabela@xu.edu.ph';
-
 const displayRole = (role) => {
   if (role === 'admin') return 'Admin';
   if (role === 'staff') return 'Formator';
@@ -29,6 +27,8 @@ const ManageAccounts = () => {
   const [modal, setModal] = useState({ open: false, mode: 'add', user: null });
   const [confirmChange, setConfirmChange] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteConfirmStep, setDeleteConfirmStep] = useState(1);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [formData, setFormData] = useState(emptyAccount);
 
   const fetchUsers = async () => {
@@ -76,6 +76,8 @@ const ManageAccounts = () => {
     setModal({ open: false, mode: 'add', user: null });
     setConfirmChange(null);
     setDeleteTarget(null);
+    setDeleteConfirmStep(1);
+    setDeleteConfirmText('');
   };
 
   const validateForm = () => {
@@ -167,19 +169,39 @@ const ManageAccounts = () => {
     await saveAccount(payload);
   };
 
+  const openDeleteConfirm = (user) => {
+    setDeleteTarget(user);
+    setDeleteConfirmStep(1);
+    setDeleteConfirmText('');
+  };
+
+  const closeDeleteConfirm = () => {
+    setDeleteTarget(null);
+    setDeleteConfirmStep(1);
+    setDeleteConfirmText('');
+  };
+
+  const continueDelete = () => {
+    if (deleteTarget?.role === 'admin') {
+      setDeleteConfirmStep(2);
+      setDeleteConfirmText('');
+      return;
+    }
+
+    handleDelete();
+  };
+
   const handleDelete = async () => {
     if (!deleteTarget?._id) return;
     try {
       await api.delete(`/admin/users/${deleteTarget._id}`);
       toast.success('User deleted successfully');
-      setDeleteTarget(null);
+      closeDeleteConfirm();
       fetchUsers();
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to delete user');
     }
   };
-
-  const isMainAdmin = (user) => String(user.email || '').toLowerCase() === MAIN_ADMIN_EMAIL;
 
   if (loading) {
     return (
@@ -240,9 +262,8 @@ const ManageAccounts = () => {
                     <td className="whitespace-nowrap px-6 py-4 text-sm">
                       <button onClick={() => openEdit(user)} className="mr-4 font-semibold text-[#3a53a5] hover:underline">Edit</button>
                       <button
-                        onClick={() => setDeleteTarget(user)}
-                        disabled={isMainAdmin(user)}
-                        className="font-semibold text-red-600 hover:underline disabled:cursor-not-allowed disabled:text-gray-400 disabled:no-underline"
+                        onClick={() => openDeleteConfirm(user)}
+                        className="font-semibold text-red-600 hover:underline"
                       >
                         Delete
                       </button>
@@ -268,8 +289,7 @@ const ManageAccounts = () => {
               <select
                 value={formData.role}
                 onChange={(event) => setFormData({ ...formData, role: event.target.value })}
-                disabled={modal.mode === 'edit' && modal.user && isMainAdmin(modal.user)}
-                className="h-10 w-full border px-3 disabled:bg-gray-100 disabled:text-gray-500"
+                className="h-10 w-full border px-3"
               >
                 <option value="staff">Formator</option>
                 <option value="admin">Admin</option>
@@ -277,8 +297,7 @@ const ManageAccounts = () => {
               <select
                 value={formData.status}
                 onChange={(event) => setFormData({ ...formData, status: event.target.value })}
-                disabled={modal.mode === 'edit' && modal.user && isMainAdmin(modal.user)}
-                className="h-10 w-full border px-3 disabled:bg-gray-100 disabled:text-gray-500"
+                className="h-10 w-full border px-3"
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
@@ -339,18 +358,48 @@ const ManageAccounts = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M4.93 19h14.14a2 2 0 001.73-3L13.73 4a2 2 0 00-3.46 0L3.2 16a2 2 0 001.73 3z" />
               </svg>
             </div>
-            <h2 className="text-xl font-bold text-gray-900">Delete Account?</h2>
-            <p className="mt-2 text-sm text-gray-600">
-              Are you sure you want to delete {deleteTarget.fullName || deleteTarget.email || 'this account'}? This cannot be undone.
-            </p>
-            <div className="mt-6 flex justify-center gap-3">
-              <button type="button" onClick={() => setDeleteTarget(null)} className="border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                Cancel
-              </button>
-              <button type="button" onClick={handleDelete} className="bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">
-                Delete Account
-              </button>
-            </div>
+            {deleteConfirmStep === 1 ? (
+              <>
+                <h2 className="text-xl font-bold text-gray-900">Delete Account?</h2>
+                <p className="mt-2 text-sm text-gray-600">
+                  Are you sure you want to delete {deleteTarget.fullName || deleteTarget.email || 'this account'}? This cannot be undone.
+                </p>
+                <div className="mt-6 flex justify-center gap-3">
+                  <button type="button" onClick={closeDeleteConfirm} className="border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                    Cancel
+                  </button>
+                  <button type="button" onClick={continueDelete} className="bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">
+                    Continue
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 className="text-xl font-bold text-gray-900">Confirm Admin Deletion</h2>
+                <p className="mt-2 text-sm text-gray-600">
+                  This account has administrator privileges. Type DELETE to confirm deleting {deleteTarget.fullName || deleteTarget.email || 'this admin account'}.
+                </p>
+                <input
+                  value={deleteConfirmText}
+                  onChange={(event) => setDeleteConfirmText(event.target.value)}
+                  placeholder="Type DELETE"
+                  className="mt-5 h-10 w-full border px-3 text-center text-sm font-semibold tracking-wide outline-none focus:border-red-500"
+                />
+                <div className="mt-6 flex justify-center gap-3">
+                  <button type="button" onClick={closeDeleteConfirm} className="border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    disabled={deleteConfirmText !== 'DELETE'}
+                    className="bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Delete Admin
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

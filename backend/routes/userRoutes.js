@@ -4,6 +4,7 @@ const router = express.Router();
 const adminRouter = (() => {
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const fs = require('fs/promises');
 const Evaluation = require('../models/Evaluation');
 const User = require('../models/userSchema');
 const Certificate = require('../models/certificatesSchema');
@@ -12,6 +13,7 @@ const CmoEvent = require('../models/eventsSchema');
 const CertificateTemplate = require('../models/certTemplateSchema');
 const QRCode = require('qrcode');
 const { sendEmail } = require('../services/emailService');
+const { getBackupFilePath, getBackupHistory, isBackupFileName } = require('../services/backupService');
 const router = express.Router();
 const departments = [
   'Agriculture',
@@ -162,19 +164,38 @@ const getDepartmentMatchValues = (department = '') => {
   return [...new Set(group || [department])];
 };
 
+const getNotificationDepartmentMatchValues = (department = '') => {
+  const group = departmentGroups.find((items) => items.includes(department));
+  if (!group) return [department];
+
+  const collegeLevelValues = group.slice(0, group[0] === 'Arts and Science' ? 2 : 1);
+  if (collegeLevelValues.includes(department)) {
+    return [...new Set(group)];
+  }
+
+  return [department];
+};
+
 const departmentsAreInSameGroup = (first = '', second = '') => (
   getDepartmentMatchValues(first).includes(second) || getDepartmentMatchValues(second).includes(first)
 );
 
 const getStudentsForRecollection = async (recollection) => {
-  const yearPattern = `-${escapeRegex(recollection.yearLevel)}`;
+  const yearLevel = String(recollection.yearLevel || '');
+  const yearPattern = `-${escapeRegex(yearLevel)}$`;
+  const matchingDepartments = getNotificationDepartmentMatchValues(recollection.department);
+
   return User.find({
-    role: 'student',
-    department: { $in: getDepartmentMatchValues(recollection.department) },
-    batch: { $regex: yearPattern },
+    role: { $in: ['student', 'student_assistant'] },
+    status: { $ne: 'inactive' },
+    department: { $in: matchingDepartments },
+    $or: [
+      { yearStanding: yearLevel },
+      { batch: { $regex: yearPattern } }
+    ],
     email: { $exists: true, $ne: '' }
   })
-    .select('fullName email studentId batch department')
+    .select('fullName email studentId batch department yearStanding')
     .lean();
 };
 
@@ -196,7 +217,7 @@ const notifyStudentsForRecollection = async (recollection) => {
     const text = [
       `Hello ${student.fullName},`,
       '',
-      'A recollection schedule has been posted for your department and year level.',
+      'A recollection schedule has been posted for your course or department and year level.',
       '',
       `Title: ${recollection.title}`,
       `Date and Time: ${formattedDate}`,
@@ -212,7 +233,7 @@ const notifyStudentsForRecollection = async (recollection) => {
 
     const html = `
       <p>Hello ${escapeHtml(student.fullName)},</p>
-      <p>A recollection schedule has been posted for your department and year level.</p>
+      <p>A recollection schedule has been posted for your course or department and year level.</p>
       <ul>
         <li><strong>Title:</strong> ${escapeHtml(recollection.title)}</li>
         <li><strong>Date and Time:</strong> ${formattedDate}</li>
@@ -223,6 +244,67 @@ const notifyStudentsForRecollection = async (recollection) => {
       </ul>
       ${recollection.description ? `<p>${escapeHtml(recollection.description)}</p>` : ''}
       <p>Please log in to the Campus Ministries System to view the schedule and register if needed.</p>
+    `;
+
+    return sendEmail({
+      to: student.email,
+      subject,
+      text,
+      html
+    });
+  }));
+
+  return results.reduce((summary, result) => {
+    if (result.status === 'rejected') {
+      return { ...summary, failed: summary.failed + 1 };
+    }
+    if (result.value.preview) {
+      return { ...summary, previewed: summary.previewed + 1 };
+    }
+    return { ...summary, sent: summary.sent + 1 };
+  }, { matchedStudents: students.length, sent: 0, previewed: 0, failed: 0 });
+};
+
+const notifyStudentsForRecollectionDeletion = async (recollection) => {
+  const students = await getStudentsForRecollection(recollection);
+  if (students.length === 0) {
+    return { matchedStudents: 0, sent: 0, previewed: 0, failed: 0 };
+  }
+
+  const scheduleDate = new Date(recollection.date);
+  const formattedDate = scheduleDate.toLocaleString('en-PH', {
+    timeZone: 'Asia/Manila',
+    dateStyle: 'full',
+    timeStyle: 'short'
+  });
+
+  const subject = `Recollection Schedule Deleted: ${recollection.title}`;
+  const results = await Promise.allSettled(students.map((student) => {
+    const text = [
+      `Hello ${student.fullName},`,
+      '',
+      'A recollection schedule for your course or department and year level has been deleted.',
+      '',
+      `Title: ${recollection.title}`,
+      `Date and Time: ${formattedDate}`,
+      `Venue: ${recollection.venue}`,
+      `Department: ${recollection.department}`,
+      `Year Level: ${recollection.yearLevel}`,
+      '',
+      'Please log in to the Campus Ministries System to view your updated recollection schedules.'
+    ].join('\n');
+
+    const html = `
+      <p>Hello ${escapeHtml(student.fullName)},</p>
+      <p>A recollection schedule for your course or department and year level has been deleted.</p>
+      <ul>
+        <li><strong>Title:</strong> ${escapeHtml(recollection.title)}</li>
+        <li><strong>Date and Time:</strong> ${formattedDate}</li>
+        <li><strong>Venue:</strong> ${escapeHtml(recollection.venue)}</li>
+        <li><strong>Department:</strong> ${escapeHtml(recollection.department)}</li>
+        <li><strong>Year Level:</strong> ${escapeHtml(recollection.yearLevel)}</li>
+      </ul>
+      <p>Please log in to the Campus Ministries System to view your updated recollection schedules.</p>
     `;
 
     return sendEmail({
@@ -299,11 +381,8 @@ const normalizeRole = (role = '') => {
   return 'student';
 };
 
-const MAIN_ADMIN_EMAIL = 'dfabela@xu.edu.ph';
 const managedAccountRoles = ['admin', 'staff'];
 const studentRecordRoles = ['student', 'student_assistant'];
-
-const isMainAdminAccount = (user = {}) => String(user.email || '').toLowerCase() === MAIN_ADMIN_EMAIL;
 
 const validateManagedAccountEmail = (email, role) => {
   const normalizedEmail = String(email || '').toLowerCase();
@@ -369,8 +448,19 @@ router.post('/events', [auth, adminOrFacultyAuth], async (req, res) => {
       return res.status(400).json({ message: `Missing required fields: ${missing.join(', ')}` });
     }
 
+    const eventDate = new Date(req.body.eventDate);
+    if (Number.isNaN(eventDate.getTime())) {
+      return res.status(400).json({ message: 'Invalid event date' });
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (eventDate < today) {
+      return res.status(400).json({ message: 'Past dates cannot be selected for new events' });
+    }
+
     const event = await CmoEvent.create({
-      eventDate: new Date(req.body.eventDate),
+      eventDate,
       department: req.body.department,
       description: req.body.description,
       batch: req.body.batch,
@@ -396,10 +486,23 @@ router.post('/events', [auth, adminOrFacultyAuth], async (req, res) => {
 
 router.put('/events/:id', [auth, adminOrFacultyAuth], async (req, res) => {
   try {
+    const eventDate = req.body.eventDate ? new Date(req.body.eventDate) : undefined;
+    if (eventDate && Number.isNaN(eventDate.getTime())) {
+      return res.status(400).json({ message: 'Invalid event date' });
+    }
+
+    if (eventDate) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (eventDate < today) {
+        return res.status(400).json({ message: 'Past dates cannot be selected for events' });
+      }
+    }
+
     const event = await CmoEvent.findByIdAndUpdate(
       req.params.id,
       {
-        eventDate: req.body.eventDate ? new Date(req.body.eventDate) : undefined,
+        eventDate,
         department: req.body.department,
         description: req.body.description,
         batch: req.body.batch,
@@ -423,11 +526,24 @@ router.delete('/events/:id', [auth, adminOrFacultyAuth], async (req, res) => {
   try {
     const event = await CmoEvent.findByIdAndDelete(req.params.id);
     if (!event) return res.status(404).json({ message: 'Event not found' });
+
+    let emailNotification = { matchedStudents: 0, sent: 0, previewed: 0, failed: 0 };
+    try {
+      emailNotification = await notifyStudentsForRecollectionDeletion(mapCmoEventToRecollection(event));
+    } catch (notificationError) {
+      console.error('CMO event deletion email notification error:', notificationError);
+      emailNotification = {
+        ...emailNotification,
+        failed: 1,
+        error: 'Event was deleted, but email notifications failed.'
+      };
+    }
+
     await User.updateMany(
       { registeredRecollections: req.params.id },
       { $pull: { registeredRecollections: req.params.id } }
     );
-    res.json({ message: 'Event deleted successfully' });
+    res.json({ message: 'Event deleted successfully', emailNotification });
   } catch (error) {
     console.error('Delete event error:', error);
     res.status(500).json({ message: error.message });
@@ -789,7 +905,19 @@ router.delete('/recollections/:id', [auth, adminAuth], async (req, res) => {
     );
     await Recollection.findByIdAndDelete(req.params.id);
 
-    res.json({ message: 'Recollection schedule deleted successfully' });
+    let emailNotification = { matchedStudents: 0, sent: 0, previewed: 0, failed: 0 };
+    try {
+      emailNotification = await notifyStudentsForRecollectionDeletion(recollection);
+    } catch (notificationError) {
+      console.error('Recollection deletion email notification error:', notificationError);
+      emailNotification = {
+        ...emailNotification,
+        failed: 1,
+        error: 'Schedule was deleted, but email notifications failed.'
+      };
+    }
+
+    res.json({ message: 'Recollection schedule deleted successfully', emailNotification });
   } catch (error) {
     console.error('Delete recollection error:', error);
     res.status(500).json({ message: error.message });
@@ -992,6 +1120,36 @@ const csvValue = (value) => {
   return `"${stringValue.replace(/"/g, '""')}"`;
 };
 
+// List available backup files.
+router.get('/backups', [auth, adminAuth], async (req, res) => {
+  try {
+    res.json(await getBackupHistory());
+  } catch (error) {
+    console.error('Backup history error:', error);
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// Download a selected backup file.
+router.get('/backups/:fileName/download', [auth, adminAuth], async (req, res) => {
+  try {
+    const { fileName } = req.params;
+    if (!isBackupFileName(fileName)) {
+      return res.status(400).json({ message: 'Invalid backup file name' });
+    }
+
+    const filePath = getBackupFilePath(fileName);
+    await fs.access(filePath);
+    res.download(filePath, fileName);
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return res.status(404).json({ message: 'Backup file not found' });
+    }
+    console.error('Backup download error:', error);
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // Export submissions as CSV
 router.get('/export-csv', [auth, adminAuth], async (req, res) => {
   try {
@@ -1170,20 +1328,6 @@ router.put('/users/:id', [auth, adminAuth], async (req, res) => {
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (isMainAdminAccount(user)) {
-      if (String(req.user.id) !== String(user._id)) {
-        return res.status(403).json({ message: 'Only the main admin can update the main admin account' });
-      }
-
-      const nextEmail = email ? String(email).toLowerCase() : user.email;
-      const nextRole = role ? normalizeRole(role) : user.role;
-      const nextStatus = status && ['active', 'inactive'].includes(status) ? status : user.status;
-
-      if (nextEmail !== user.email || nextRole !== 'admin' || nextStatus !== 'active') {
-        return res.status(403).json({ message: 'Main admin role, email, and active status cannot be changed' });
-      }
-    }
-
     const normalizedRole = role ? normalizeRole(role) : user.role;
     if (role && !managedAccountRoles.includes(normalizedRole)) {
       return res.status(400).json({ message: 'Please select a valid system account role' });
@@ -1202,6 +1346,22 @@ router.put('/users/:id', [auth, adminAuth], async (req, res) => {
       ...(department !== undefined ? { department } : {}),
       ...(batch !== undefined ? { batch } : {})
     };
+
+    const nextRole = updates.role || user.role;
+    const nextStatus = updates.status || user.status || 'active';
+    if (user.role === 'admin' && (nextRole !== 'admin' || nextStatus !== 'active')) {
+      const remainingActiveAdmins = await User.countDocuments({
+        _id: { $ne: user._id },
+        role: 'admin',
+        status: 'active'
+      });
+
+      if (remainingActiveAdmins === 0) {
+        return res.status(400).json({
+          message: 'At least one active administrator must remain before this admin account can be changed'
+        });
+      }
+    }
 
     Object.assign(user, updates);
     if (password) user.password = password;
@@ -1232,8 +1392,18 @@ router.delete('/users/:id', [auth, adminAuth], async (req, res) => {
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (isMainAdminAccount(user)) {
-      return res.status(403).json({ message: 'Main admin account cannot be deleted' });
+    if (user.role === 'admin') {
+      const remainingActiveAdmins = await User.countDocuments({
+        _id: { $ne: user._id },
+        role: 'admin',
+        status: 'active'
+      });
+
+      if (remainingActiveAdmins === 0) {
+        return res.status(400).json({
+          message: 'At least one active administrator must remain before this admin account can be deleted'
+        });
+      }
     }
 
     await User.findByIdAndDelete(req.params.id);

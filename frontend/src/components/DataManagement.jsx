@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 const DataManagement = () => {
   const [stats, setStats] = useState({});
   const [submissions, setSubmissions] = useState([]);
+  const [backups, setBackups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
 
@@ -14,12 +15,14 @@ const DataManagement = () => {
 
   const fetchData = async () => {
     try {
-      const [statsRes, submissionsRes] = await Promise.all([
+      const [statsRes, submissionsRes, backupsRes] = await Promise.all([
         api.get('/admin/stats-detailed'),
-        api.get('/admin/submissions')
+        api.get('/admin/submissions'),
+        api.get('/admin/backups')
       ]);
       setStats(statsRes.data);
       setSubmissions(submissionsRes.data);
+      setBackups(backupsRes.data || []);
     } catch (error) {
       toast.error('Failed to load data');
     } finally {
@@ -43,6 +46,39 @@ const DataManagement = () => {
     } finally {
       setExporting(false);
     }
+  };
+
+  const downloadBackup = async (fileName) => {
+    try {
+      const response = await api.get(`/admin/backups/${fileName}/download`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', fileName);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to download backup');
+    }
+  };
+
+  const refreshBackups = async () => {
+    try {
+      const response = await api.get('/admin/backups');
+      setBackups(response.data || []);
+      toast.success('Backup history refreshed');
+    } catch (error) {
+      toast.error('Failed to refresh backup history');
+    }
+  };
+
+  const formatFileSize = (bytes = 0) => {
+    if (!bytes) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+    return `${(bytes / (1024 ** index)).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
   };
 
   if (loading) {
@@ -74,14 +110,70 @@ const DataManagement = () => {
       </div>
 
       {/* Export Button */}
-      <div className="mb-8">
+      <div className="mb-8 flex flex-wrap gap-3">
         <button
           onClick={exportCSV}
           disabled={exporting}
           className="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-8 py-4 rounded-2xl font-bold shadow-xl hover:shadow-2xl transition-all disabled:opacity-50"
         >
-          {exporting ? 'Exporting...' : '📥 Export All Data (CSV)'}
+          {exporting ? 'Exporting...' : 'Export All Data (CSV)'}
         </button>
+        <button
+          onClick={refreshBackups}
+          className="bg-gradient-to-r from-green-600 to-green-700 text-white px-8 py-4 rounded-2xl font-bold shadow-xl hover:shadow-2xl transition-all disabled:opacity-50"
+        >
+          Refresh Backup History
+        </button>
+      </div>
+
+      <div className="mb-12 overflow-hidden rounded-2xl bg-white shadow-xl">
+        <div className="border-b border-gray-200 p-8">
+          <h2 className="text-2xl font-bold text-gray-900">Backup History</h2>
+          <p className="mt-2 text-sm text-gray-600">
+            Automatic database backups run every 24 hours and are retained for 30 days. Store downloaded copies in approved school storage.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Backup File</th>
+                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Created</th>
+                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Size</th>
+                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Status</th>
+                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200">
+              {backups.map((backup) => (
+                <tr key={backup.fileName} className="hover:bg-gray-50">
+                  <td className="px-6 py-4 text-sm font-semibold text-gray-900">{backup.fileName}</td>
+                  <td className="px-6 py-4 text-sm text-gray-600">{new Date(backup.createdAt).toLocaleString()}</td>
+                  <td className="px-6 py-4 text-sm text-gray-600">{formatFileSize(backup.size)}</td>
+                  <td className="px-6 py-4">
+                    <span className="rounded-full bg-green-100 px-3 py-1 text-sm font-medium text-green-800">
+                      {backup.status || 'ready'}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <button
+                      type="button"
+                      onClick={() => downloadBackup(backup.fileName)}
+                      className="font-semibold text-blue-700 hover:underline"
+                    >
+                      Download
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {backups.length === 0 && (
+            <div className="py-8 text-center text-gray-500">
+              No backups created yet.
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Recent Submissions */}

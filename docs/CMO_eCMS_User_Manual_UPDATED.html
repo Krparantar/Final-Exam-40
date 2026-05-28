@@ -1,0 +1,385 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Campus Ministries System User Manual</title><style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#111827;line-height:1.45;margin:42px;}
+h1{font-size:28px;color:#24366f;border-bottom:3px solid #3a53a5;padding-bottom:10px;}
+h2{font-size:21px;color:#3a53a5;margin-top:28px;border-bottom:1px solid #d1d5db;padding-bottom:5px;}
+h3{font-size:17px;color:#111827;margin-top:20px;} p,li,td,th{font-size:11.5px;} table{border-collapse:collapse;width:100%;margin:12px 0 20px;} th,td{border:1px solid #d1d5db;padding:6px;vertical-align:top;} th{background:#edf0f7;text-align:left;} pre{background:#f3f4f6;border:1px solid #d1d5db;padding:10px;white-space:pre-wrap;font-size:10px;} code{font-family:Menlo,Consolas,monospace;background:#f3f4f6;padding:1px 3px;border-radius:3px;} ul,ol{margin-top:4px;} @page{margin:0.55in;}
+</style></head><body><h1>Campus Ministries System User Manual</h1>
+<h2>1. Introduction</h2>
+<p>The Campus Ministries System is a browser-based application for managing Campus Ministries Office workflows. It supports student records, recollection schedules, CMO events, evaluations, certificate templates, QR-enabled certificate generation, certificate verification, account management, email notifications, reports, and automated backup history.</p>
+<p>The local system address is usually:</p>
+<pre><code>http://localhost:3000
+</code></pre>
+<h2>2. User Roles</h2>
+<table><thead><tr><th>Role</th><th>Main Dashboard</th><th>Main Access</th></tr>
+</thead><tbody><tr><td>Student</td><td>Student Dashboard</td><td>Profile, recollections, evaluations, certificates</td></tr>
+<tr><td>Student Assistant</td><td>Student Dashboard</td><td>Student access plus certificate verification</td></tr>
+<tr><td>Formator</td><td>Formator Dashboard</td><td>Dashboard, student records, certificate tools, verification</td></tr>
+<tr><td>Admin</td><td>Admin Dashboard</td><td>Full access to accounts, records, events, certificates, reports, backups</td></tr>
+</tbody></table>
+<h2>3. Test Accounts</h2>
+<p>Use these accounts for local testing:</p>
+<table><thead><tr><th>Role</th><th>Email</th><th>Password</th></tr>
+</thead><tbody><tr><td>Admin</td><td><code>dfabela@xu.edu.ph</code></td><td><code>admin123</code></td></tr>
+<tr><td>Formator</td><td><code>formator@xu.edu.ph</code></td><td><code>password123</code></td></tr>
+</tbody></table>
+<p>Student accounts may be created through Student Records or Google login, depending on the test setup.</p>
+<h2>4. Signing In</h2>
+<ol>
+<li>Open <code>http://localhost:3000</code>.</li>
+<li>Select or change the account type if needed.</li>
+<li>Enter your Xavier University email.</li>
+<li>Enter your password.</li>
+<li>Click <strong>Log In</strong>.</li>
+</ol>
+<p>After login, the system redirects based on role:</p>
+<ul>
+<li>Admin -&gt; Admin Dashboard</li>
+<li>Formator -&gt; Formator Dashboard</li>
+<li>Student or Student Assistant -&gt; Student Dashboard</li>
+</ul>
+<h2>5. Google Login</h2>
+<p>If Google login is configured:</p>
+<ol>
+<li>Click <strong>Continue with your Xavier Google account</strong>.</li>
+<li>Choose your Xavier University Google account.</li>
+<li>Complete Google verification.</li>
+<li>The system creates or signs in the user based on the email and selected account type.</li>
+</ol>
+<p>Students who sign in with Google may need to complete their student profile before they can see matching recollection schedules.</p>
+<h2>6. Forgot Password</h2>
+<ol>
+<li>On the login page, click <strong>Forgot password?</strong></li>
+<li>Enter your registered school email.</li>
+<li>Request the reset code.</li>
+<li>Enter the reset code.</li>
+<li>Enter and confirm the new password.</li>
+<li>Return to login and sign in with the new password.</li>
+</ol>
+<p>In local/demo mode, the reset code may be displayed by the system instead of being emailed.</p>
+<h2>7. Session Timeout</h2>
+<p>For security, the system logs out authenticated users after 5 minutes of inactivity.</p>
+<p>Activity that resets the timer includes:</p>
+<ul>
+<li>Clicking</li>
+<li>Typing</li>
+<li>Moving the mouse</li>
+<li>Scrolling</li>
+<li>Touching the screen</li>
+</ul>
+<p>When the session expires, the system clears the login token and redirects to the login page.</p>
+<h2>8. Student Guide</h2>
+<h3>8.1 Student Dashboard</h3>
+<p>The Student Dashboard shows:</p>
+<ul>
+<li>Available recollection schedules</li>
+<li>New recollection notices</li>
+<li>Pending evaluations</li>
+<li>Available evaluations</li>
+<li>Issued certificates</li>
+</ul>
+<h3>8.2 Complete Student Profile</h3>
+<p>The profile is used to match students with correct recollection schedules.</p>
+<ol>
+<li>Go to <strong>Student Profile</strong>.</li>
+<li>Select college.</li>
+<li>Select department/course.</li>
+<li>Select year level.</li>
+<li>Save the profile.</li>
+</ol>
+<p>The system uses department/course and year level to show eligible recollections.</p>
+<h3>8.3 Register For Recollection</h3>
+<ol>
+<li>Go to <strong>Student Dashboard</strong>.</li>
+<li>Find <strong>Recollection Schedules</strong>.</li>
+<li>Review the date, venue, department/course, year level, facilitator, and slots.</li>
+<li>Click <strong>Participate</strong>.</li>
+</ol>
+<p>After registration, the button changes to <strong>Registered</strong>.</p>
+<p>Students only see schedules that match their profile department/course and year level.</p>
+<h3>8.4 Recollection Email Notifications</h3>
+<p>When a new matching recollection schedule is created, the system can email eligible students if SMTP is configured.</p>
+<p>Students may receive email when:</p>
+<ul>
+<li>A new schedule is created for their course/department and year level.</li>
+<li>A schedule assigned to their course/department and year level is deleted.</li>
+</ul>
+<h3>8.5 Submit Evaluations</h3>
+<ol>
+<li>Go to the pending evaluation section.</li>
+<li>Open the evaluation form.</li>
+<li>Answer all required questions.</li>
+<li>Submit the evaluation.</li>
+</ol>
+<p>Submitted evaluations are removed from the pending list.</p>
+<h3>8.6 Enroll In Available Evaluations</h3>
+<p>If available evaluations are shown:</p>
+<ol>
+<li>Review the evaluation details.</li>
+<li>Click <strong>Enroll</strong>.</li>
+<li>The evaluation appears in the pending/assigned evaluation list.</li>
+</ol>
+<h3>8.7 View And Download Certificates</h3>
+<p>The certificate section shows issued certificates.</p>
+<p>Students can:</p>
+<ul>
+<li>View certificate details.</li>
+<li>View QR code.</li>
+<li>Download certificate as PDF.</li>
+</ul>
+<p>The QR code is used by authorized users to verify certificate authenticity.</p>
+<h2>9. Student Assistant Guide</h2>
+<p>Student Assistants have normal student access plus certificate verification access.</p>
+<h3>9.1 Verify Certificate</h3>
+<ol>
+<li>Click <strong>Verify Certificate</strong>.</li>
+<li>Use camera scanning if available.</li>
+<li>If camera scanning is unavailable, paste or type the QR/manual code.</li>
+<li>Submit the verification.</li>
+<li>Review whether the certificate is valid or invalid.</li>
+</ol>
+<h2>10. Formator Guide</h2>
+<h3>10.1 Formator Dashboard</h3>
+<p>The Formator dashboard uses the CMO event manager view. It shows dashboard cards and CMO event dates.</p>
+<p>Formator users can:</p>
+<ul>
+<li>View dashboard metrics.</li>
+<li>Create and manage CMO events within allowed access.</li>
+<li>View student records.</li>
+<li>Manage certificate templates.</li>
+<li>Generate certificates.</li>
+<li>Verify certificates.</li>
+</ul>
+<h3>10.2 Add CMO Event</h3>
+<ol>
+<li>Open the Formator Dashboard.</li>
+<li>Click <strong>Add Event</strong>.</li>
+<li>Select event date and time.</li>
+<li>Select college and department/course.</li>
+<li>Enter description.</li>
+<li>Select batch and year level.</li>
+<li>Enter venue.</li>
+<li>Set available slots.</li>
+<li>Select or enter person in charge.</li>
+<li>Click <strong>Add Event</strong>.</li>
+</ol>
+<p>Past dates cannot be selected. If a past date is entered, the system clears or rejects it.</p>
+<h3>10.3 Delete CMO Event</h3>
+<ol>
+<li>Find the event in the CMO Event Dates table.</li>
+<li>Click <strong>Delete</strong>.</li>
+<li>Confirm the deletion.</li>
+</ol>
+<p>When the event is deleted, the system sends or prepares email deletion notices for affected students.</p>
+<h3>10.4 View Registrants</h3>
+<ol>
+<li>In the CMO Event Dates table, click <strong>Registrants</strong>.</li>
+<li>Review the list of students registered for the schedule.</li>
+</ol>
+<h3>10.5 Student Records</h3>
+<ol>
+<li>Click <strong>Student Records</strong>.</li>
+<li>Select or search the student group.</li>
+<li>Review student details, year level, role, and certificate count.</li>
+</ol>
+<h3>10.6 Certificate Templates</h3>
+<ol>
+<li>Click <strong>Certificate Templates</strong>.</li>
+<li>Add, edit, or delete certificate templates.</li>
+<li>Configure template title, event type, event theme, date, venue, director name, background image, and signature image.</li>
+</ol>
+<h3>10.7 Generate Certificate</h3>
+<ol>
+<li>Click <strong>Generate Certificate</strong>.</li>
+<li>Select a certificate template.</li>
+<li>Enter or upload student details.</li>
+<li>Generate certificates.</li>
+<li>The system creates QR-enabled certificate records.</li>
+</ol>
+<h3>10.8 Verify Certificate</h3>
+<ol>
+<li>Click <strong>Verify Certificate</strong>.</li>
+<li>Scan the QR code or enter QR data manually.</li>
+<li>Review the certificate verification result.</li>
+</ol>
+<h2>11. Admin Guide</h2>
+<h3>11.1 Admin Dashboard</h3>
+<p>The Admin Dashboard shows dashboard cards and the CMO Event Dates manager.</p>
+<p>Admin users can:</p>
+<ul>
+<li>Add events.</li>
+<li>Edit events.</li>
+<li>Delete events.</li>
+<li>View registrants.</li>
+<li>Search and filter events.</li>
+</ul>
+<h3>11.2 Manage Accounts</h3>
+<ol>
+<li>Click <strong>Manage Accounts</strong>.</li>
+<li>View admin and formator accounts.</li>
+<li>Search by name, email, or role.</li>
+<li>Click <strong>Add Account</strong> to create an account.</li>
+<li>Click <strong>Edit</strong> to update name, email, password, role, or status.</li>
+<li>Click <strong>Delete</strong> to delete an account.</li>
+</ol>
+<p>Admin/formator accounts must use <code>@xu.edu.ph</code> email addresses.</p>
+<h3>11.3 Admin Succession Control</h3>
+<p>The system no longer depends on one permanent admin account.</p>
+<p>Rules:</p>
+<ul>
+<li>A formator can be promoted to admin.</li>
+<li>The system must always keep at least one active admin.</li>
+<li>The system blocks deleting, deactivating, or demoting an admin if no active admin would remain.</li>
+<li>Admin users cannot delete their own currently logged-in account.</li>
+</ul>
+<p>Recommended process when an admin retires:</p>
+<ol>
+<li>Promote a trusted formator to admin.</li>
+<li>Confirm the new admin is active.</li>
+<li>Deactivate or delete the retiring admin account.</li>
+</ol>
+<h3>11.4 Deleting Admin Accounts</h3>
+<p>Admin account deletion has a second confirmation.</p>
+<ol>
+<li>Click <strong>Delete</strong> beside an admin account.</li>
+<li>Confirm the first warning.</li>
+<li>Type <code>DELETE</code> in the confirmation field.</li>
+<li>Click <strong>Delete Admin</strong>.</li>
+</ol>
+<p>The backend still checks that at least one active admin remains.</p>
+<h3>11.5 Student Records</h3>
+<ol>
+<li>Click <strong>Student Records</strong>.</li>
+<li>Select a college.</li>
+<li>Search or filter students.</li>
+<li>Add or edit student records.</li>
+<li>View certificate count and completion status.</li>
+<li>Assign or remove Student Assistant role if needed.</li>
+</ol>
+<h3>11.6 Recollection Schedules</h3>
+<ol>
+<li>Go to <strong>Recollection Schedules</strong> route if available.</li>
+<li>Enter title, date, venue, department/course, year level, facilitator, slots, and description.</li>
+<li>Submit the schedule.</li>
+</ol>
+<p>The system emails or prepares notices for matching students.</p>
+<p>Admin can also delete recollection schedules. Deletion triggers email notices for affected students.</p>
+<h3>11.7 Certificate Templates</h3>
+<ol>
+<li>Click <strong>Certificate Templates</strong>.</li>
+<li>Create templates for certificate generation.</li>
+<li>Upload or select background/signature images.</li>
+<li>Edit template details when needed.</li>
+</ol>
+<h3>11.8 Generate Certificates</h3>
+<ol>
+<li>Click <strong>Generate Certificate</strong>.</li>
+<li>Select a certificate template.</li>
+<li>Add student details manually or through CSV upload.</li>
+<li>Review duplicate student IDs/emails.</li>
+<li>Generate certificates.</li>
+</ol>
+<p>Each generated certificate receives QR verification data.</p>
+<h3>11.9 Verify Certificates</h3>
+<ol>
+<li>Click <strong>Verify Certificate</strong>.</li>
+<li>Use camera scanning or manual QR input.</li>
+<li>Review certificate details and validity status.</li>
+</ol>
+<h3>11.10 Data Management</h3>
+<p>The Data Management page includes:</p>
+<ul>
+<li>Submission statistics</li>
+<li>Recent submissions</li>
+<li>CSV export</li>
+<li>Automated backup history</li>
+<li>Backup downloads</li>
+</ul>
+<h3>11.11 Export CSV Report</h3>
+<ol>
+<li>Go to <strong>Data Management</strong>.</li>
+<li>Click <strong>Export All Data (CSV)</strong>.</li>
+<li>Save the downloaded CSV report.</li>
+</ol>
+<h3>11.12 Backup History And Downloads</h3>
+<p>The system creates backups automatically.</p>
+<p>Default backup behavior:</p>
+<ul>
+<li>Backup on backend startup.</li>
+<li>Backup every 24 hours.</li>
+<li>Keep backups for 30 days.</li>
+</ul>
+<p>To download a backup:</p>
+<ol>
+<li>Go to <strong>Data Management</strong>.</li>
+<li>Review <strong>Backup History</strong>.</li>
+<li>Click <strong>Download</strong> beside the backup file.</li>
+<li>Store the backup in approved school storage.</li>
+</ol>
+<p>Backups contain sensitive data and should not be shared publicly.</p>
+<h2>12. Email Notification Notes</h2>
+<p>The system sends email notifications only when SMTP is configured.</p>
+<p>If SMTP is not configured:</p>
+<ul>
+<li>The backend logs email previews.</li>
+<li>The web notification still shows how many emails were prepared.</li>
+</ul>
+<p>Email notifications are sent for:</p>
+<ul>
+<li>New recollection schedules.</li>
+<li>Deleted recollection schedules or CMO events.</li>
+</ul>
+<p>Emails are targeted by:</p>
+<ul>
+<li>Student role</li>
+<li>Active/non-inactive status</li>
+<li>Matching department/course</li>
+<li>Matching year level</li>
+</ul>
+<h2>13. Common Problems</h2>
+<h3>Login Failed</h3>
+<p>Check:</p>
+<ul>
+<li>Email spelling</li>
+<li>Password</li>
+<li>Selected account type</li>
+<li>Backend service status</li>
+</ul>
+<h3>Google Login Not Available</h3>
+<p>Google login requires a configured Google Client ID.</p>
+<h3>Student Cannot See Recollection</h3>
+<p>Check:</p>
+<ul>
+<li>Student profile is complete.</li>
+<li>Department/course matches the schedule.</li>
+<li>Year level matches the schedule.</li>
+<li>Schedule date has not passed.</li>
+</ul>
+<h3>Student Did Not Receive Email</h3>
+<p>Check:</p>
+<ul>
+<li>SMTP is configured.</li>
+<li>Student email is correct.</li>
+<li>Student department/course and year level match the schedule.</li>
+<li>Backend logs for SMTP errors or email preview messages.</li>
+</ul>
+<h3>Camera Scanner Does Not Work</h3>
+<p>Some browsers do not support camera scanning or do not allow camera permission.</p>
+<p>Use manual QR input as fallback.</p>
+<h3>Backup History Is Empty</h3>
+<p>Check:</p>
+<ul>
+<li>Backend has started successfully.</li>
+<li>Automated backup is enabled.</li>
+<li><code>backups/</code> folder is mounted in Docker.</li>
+<li>Backend logs show <code>Automated backup ready</code>.</li>
+</ul>
+<h2>14. Safety Reminders</h2>
+<ul>
+<li>Do not share admin credentials.</li>
+<li>Do not upload backup files publicly.</li>
+<li>Use official school emails for admin/formator accounts.</li>
+<li>Use app passwords or approved SMTP relay for email notifications.</li>
+<li>Always promote another admin before deactivating a retiring admin.</li>
+<li>Verify certificate QR codes through the system scanner before accepting certificates as valid.</li>
+</ul>
+</body></html>

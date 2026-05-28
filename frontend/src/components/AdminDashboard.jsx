@@ -73,6 +73,21 @@ const toDateTimeLocalValue = (value) => {
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 };
 
+const getTodayDateTimeLocalMin = () => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return toDateTimeLocalValue(today);
+};
+
+const isBeforeToday = (value) => {
+  if (!value) return false;
+  const selectedDate = new Date(value);
+  if (Number.isNaN(selectedDate.getTime())) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return selectedDate < today;
+};
+
 const AdminDashboard = () => {
   const [stats, setStats] = useState({
     totalStudents: 0,
@@ -149,12 +164,28 @@ const AdminDashboard = () => {
     setFormData(emptyEvent);
   };
 
+  const handleEventDateChange = (event) => {
+    const value = event.target.value;
+    if (isBeforeToday(value)) {
+      setFormData({ ...formData, eventDate: '' });
+      toast.error('Past dates cannot be selected for events');
+      return;
+    }
+
+    setFormData({ ...formData, eventDate: value });
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     const required = ['eventDate', 'department', 'description', 'batch', 'yearLevel', 'venue', 'inCharge'];
     const missing = required.some((field) => !formData[field]);
     if (missing) {
       toast.error('Please fill in all event fields');
+      return;
+    }
+
+    if (isBeforeToday(formData.eventDate)) {
+      toast.error('Past dates cannot be selected for events');
       return;
     }
 
@@ -180,8 +211,14 @@ const AdminDashboard = () => {
   const handleDelete = async (eventId) => {
     if (!window.confirm('Delete this event? This cannot be undone.')) return;
     try {
-      await api.delete(`/admin/events/${eventId}`);
-      toast.success('Event deleted successfully');
+      const response = await api.delete(`/admin/events/${eventId}`);
+      const notification = response.data?.emailNotification;
+      if (notification) {
+        const notified = notification.sent + notification.previewed;
+        toast.success(`Event deleted. ${notified}/${notification.matchedStudents} student email notifications prepared.`);
+      } else {
+        toast.success('Event deleted successfully');
+      }
       fetchDashboard();
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to delete event');
@@ -308,7 +345,13 @@ const AdminDashboard = () => {
               {modal.mode === 'edit' ? 'Edit Event' : 'Add New Event'}
             </h2>
             <form onSubmit={handleSubmit} className="space-y-3">
-              <input type="datetime-local" value={formData.eventDate} onChange={(event) => setFormData({ ...formData, eventDate: event.target.value })} className="h-10 w-full border px-3" />
+              <input
+                type="datetime-local"
+                value={formData.eventDate}
+                min={getTodayDateTimeLocalMin()}
+                onChange={handleEventDateChange}
+                className="h-10 w-full border px-3"
+              />
               <select
                 value={formData.college}
                 onChange={(event) => setFormData({ ...formData, college: event.target.value, department: '' })}

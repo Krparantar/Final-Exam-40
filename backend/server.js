@@ -11,6 +11,7 @@ dotenv.config();
 
 const app = express();
 const userRoutes = require('./routes/userRoutes');
+const { createDatabaseBackup, deleteExpiredBackups } = require('./services/backupService');
 
 app.use(cors());
 app.use(express.json({ limit: '15mb' }));
@@ -199,12 +200,50 @@ const seedCmoEvents = async () => {
   }
 };
 
+let backupInProgress = false;
+
+const runAutomatedBackup = async (reason = 'scheduled') => {
+  if (backupInProgress) {
+    console.log('Automated backup skipped: another backup is still running');
+    return;
+  }
+
+  backupInProgress = true;
+  try {
+    const retentionDays = Number(process.env.BACKUP_RETENTION_DAYS || 30);
+    const backup = await createDatabaseBackup({ createdBy: 'system', backupType: reason });
+    const deleted = await deleteExpiredBackups(retentionDays);
+    console.log(`Automated backup ready: ${backup.fileName}`);
+    if (deleted > 0) console.log(`Expired backups removed: ${deleted}`);
+  } catch (error) {
+    console.error('Automated backup failed:', error.message);
+  } finally {
+    backupInProgress = false;
+  }
+};
+
+const startAutomatedBackups = () => {
+  const intervalHours = Math.max(Number(process.env.BACKUP_INTERVAL_HOURS || 24), 1);
+  const intervalMs = intervalHours * 60 * 60 * 1000;
+
+  if (String(process.env.BACKUP_ON_START || 'true').toLowerCase() !== 'false') {
+    runAutomatedBackup('startup');
+  }
+
+  setInterval(() => {
+    runAutomatedBackup('scheduled');
+  }, intervalMs);
+
+  console.log(`Automated backups enabled every ${intervalHours} hour(s)`);
+};
+
 mongoose.connect(process.env.MONGO_URI)
   .then(async () => {
     console.log('MongoDB connected');
     await seedUsers();
     await seedRecollections();
     await seedCmoEvents();
+    startAutomatedBackups();
   })
   .catch(err => console.log(err));
 
