@@ -163,13 +163,18 @@ const StudentRecords = () => {
   };
 
   const validateForm = () => {
-    if (!formData.studentId || !formData.department || !formData.email || !formData.firstName || !formData.lastName || !formData.yearStanding) {
+    if (!formData.studentId.trim() || !formData.department || !formData.email.trim() || !formData.firstName.trim() || !formData.lastName.trim() || !formData.yearStanding) {
       toast.error('Please fill in all required fields');
       return false;
     }
 
-    if (!/^\d+$/.test(formData.studentId)) {
+    if (!/^\d+$/.test(formData.studentId.trim())) {
       toast.error('Student ID must contain only numbers');
+      return false;
+    }
+
+    if (!formData.email.trim().toLowerCase().endsWith('@my.xu.edu.ph')) {
+      toast.error('Student accounts must use @my.xu.edu.ph email');
       return false;
     }
 
@@ -182,7 +187,15 @@ const StudentRecords = () => {
 
     setSaving(true);
     try {
-      const payload = { ...formData, college: selectedCollege?.value || formData.college, major: '' };
+      const payload = {
+        ...formData,
+        studentId: formData.studentId.trim(),
+        email: formData.email.trim().toLowerCase(),
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
+        college: selectedCollege?.value || formData.college,
+        major: ''
+      };
       if (modal.mode === 'edit' && modal.student?._id) {
         await api.put(`/admin/students/${modal.student._id}`, payload);
         toast.success('Student updated successfully');

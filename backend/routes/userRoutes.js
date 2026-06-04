@@ -389,6 +389,17 @@ const validateManagedAccountEmail = (email, role) => {
   return normalizedEmail.endsWith('@xu.edu.ph');
 };
 
+const normalizeEmail = (email = '') => String(email).trim().toLowerCase();
+
+const isDuplicateKeyError = (error) => error?.code === 11000;
+
+const getDuplicateKeyMessage = (error) => {
+  const field = Object.keys(error?.keyPattern || error?.keyValue || {})[0];
+  if (field === 'email') return 'Email already registered';
+  if (field === 'studentId') return 'Student ID already exists';
+  return 'A record with the same unique value already exists';
+};
+
 const splitName = (fullName = '') => {
   const parts = String(fullName).trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return { firstName: '', lastName: '' };
@@ -471,13 +482,22 @@ router.post('/events', [auth, adminOrFacultyAuth], async (req, res) => {
       createdBy: req.user.id
     });
 
+    let emailNotification = { matchedStudents: 0, sent: 0, previewed: 0, failed: 0 };
     try {
-      await notifyStudentsForRecollection(mapCmoEventToRecollection(event));
+      emailNotification = await notifyStudentsForRecollection(mapCmoEventToRecollection(event));
     } catch (notificationError) {
       console.error('CMO event notification error:', notificationError);
+      emailNotification = {
+        ...emailNotification,
+        failed: 1,
+        error: 'Event was created, but email notifications failed.'
+      };
     }
 
-    res.status(201).json(event);
+    res.status(201).json({
+      ...event.toObject(),
+      emailNotification
+    });
   } catch (error) {
     console.error('Create event error:', error);
     res.status(500).json({ message: error.message });
@@ -1277,27 +1297,34 @@ router.get('/users', [auth, adminAuth], async (req, res) => {
 router.post('/users', [auth, adminAuth], async (req, res) => {
   try {
     const { fullName, username, email, password, role, status, department, batch } = req.body;
-    if (!email || !password || !(fullName || username)) {
+    const normalizedEmail = normalizeEmail(email);
+    const displayName = String(fullName || username || '').trim();
+    const rawPassword = String(password || '');
+
+    if (!normalizedEmail || !rawPassword || !displayName) {
       return res.status(400).json({ message: 'Name, email, and password are required' });
     }
 
-    const existing = await User.findOne({ email: String(email).toLowerCase() });
+    if (rawPassword.length < 8) {
+      return res.status(400).json({ message: 'Password must be at least 8 characters' });
+    }
+
+    const existing = await User.findOne({ email: normalizedEmail });
     if (existing) return res.status(400).json({ message: 'Email already registered' });
 
-    const displayName = fullName || username;
     const accountRole = normalizeRole(role);
     if (!managedAccountRoles.includes(accountRole)) {
       return res.status(400).json({ message: 'Please select a valid system account role' });
     }
-    if (!validateManagedAccountEmail(email, accountRole)) {
+    if (!validateManagedAccountEmail(normalizedEmail, accountRole)) {
       return res.status(400).json({
         message: 'Admin and formator accounts must use @xu.edu.ph email'
       });
     }
     const newUser = new User({
       fullName: displayName,
-      email: String(email).toLowerCase(),
-      password,
+      email: normalizedEmail,
+      password: rawPassword,
       role: accountRole,
       status: ['active', 'inactive'].includes(status) ? status : 'active',
       department: department || '',
@@ -1318,6 +1345,9 @@ router.post('/users', [auth, adminAuth], async (req, res) => {
     });
   } catch (error) {
     console.error('Create user error:', error);
+    if (isDuplicateKeyError(error)) {
+      return res.status(400).json({ message: getDuplicateKeyMessage(error) });
+    }
     res.status(500).json({ message: error.message });
   }
 });
@@ -1329,18 +1359,26 @@ router.put('/users/:id', [auth, adminAuth], async (req, res) => {
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     const normalizedRole = role ? normalizeRole(role) : user.role;
+    const normalizedEmail = email ? normalizeEmail(email) : '';
     if (role && !managedAccountRoles.includes(normalizedRole)) {
       return res.status(400).json({ message: 'Please select a valid system account role' });
     }
-    if (email && !validateManagedAccountEmail(email, normalizedRole)) {
+    if (normalizedEmail && !validateManagedAccountEmail(normalizedEmail, normalizedRole)) {
       return res.status(400).json({
         message: 'Admin and formator accounts must use @xu.edu.ph email'
       });
     }
+    if (normalizedEmail) {
+      const existing = await User.findOne({ email: normalizedEmail, _id: { $ne: user._id } });
+      if (existing) return res.status(400).json({ message: 'Email already registered' });
+    }
+    if (password && String(password).length < 8) {
+      return res.status(400).json({ message: 'Password must be at least 8 characters' });
+    }
 
     const updates = {
-      ...(fullName || username ? { fullName: fullName || username } : {}),
-      ...(email ? { email: String(email).toLowerCase() } : {}),
+      ...(fullName || username ? { fullName: String(fullName || username).trim() } : {}),
+      ...(normalizedEmail ? { email: normalizedEmail } : {}),
       ...(role ? { role: normalizedRole } : {}),
       ...(status && ['active', 'inactive'].includes(status) ? { status } : {}),
       ...(department !== undefined ? { department } : {}),
@@ -1379,6 +1417,9 @@ router.put('/users/:id', [auth, adminAuth], async (req, res) => {
     });
   } catch (error) {
     console.error('Update user error:', error);
+    if (isDuplicateKeyError(error)) {
+      return res.status(400).json({ message: getDuplicateKeyMessage(error) });
+    }
     res.status(500).json({ message: error.message });
   }
 });
@@ -1417,24 +1458,43 @@ router.delete('/users/:id', [auth, adminAuth], async (req, res) => {
 router.post('/students', [auth, adminOrFacultyAuth], async (req, res) => {
   try {
     const { studentId, college, department, major, email, firstName, lastName, yearStanding } = req.body;
-    if (!studentId || !department || !email || !firstName || !lastName || !yearStanding) {
+    const normalizedStudentId = String(studentId || '').trim();
+    const normalizedEmail = normalizeEmail(email);
+    const normalizedFirstName = String(firstName || '').trim();
+    const normalizedLastName = String(lastName || '').trim();
+    const normalizedDepartment = String(department || '').trim();
+    const normalizedYearStanding = String(yearStanding || '').trim();
+
+    if (!normalizedStudentId || !normalizedDepartment || !normalizedEmail || !normalizedFirstName || !normalizedLastName || !normalizedYearStanding) {
       return res.status(400).json({ message: 'Student ID, name, email, department, and year standing are required' });
     }
 
-    const existing = await User.findOne({ $or: [{ studentId }, { email: String(email).toLowerCase() }] });
+    if (!/^\d+$/.test(normalizedStudentId)) {
+      return res.status(400).json({ message: 'Student ID must contain only numbers' });
+    }
+
+    if (!['1', '2', '3', '4'].includes(normalizedYearStanding)) {
+      return res.status(400).json({ message: 'Please select a valid year level' });
+    }
+
+    if (!normalizedEmail.endsWith('@my.xu.edu.ph')) {
+      return res.status(400).json({ message: 'Student accounts must use @my.xu.edu.ph email' });
+    }
+
+    const existing = await User.findOne({ $or: [{ studentId: normalizedStudentId }, { email: normalizedEmail }] });
     if (existing) return res.status(400).json({ message: 'Student ID or email already exists' });
 
     const student = new User({
-      studentId,
+      studentId: normalizedStudentId,
       college: college || '',
-      department,
+      department: normalizedDepartment,
       major: major || '',
-      email: String(email).toLowerCase(),
-      firstName,
-      lastName,
-      fullName: `${firstName} ${lastName}`.trim(),
-      yearStanding,
-      batch: `${department}-${yearStanding}`,
+      email: normalizedEmail,
+      firstName: normalizedFirstName,
+      lastName: normalizedLastName,
+      fullName: `${normalizedFirstName} ${normalizedLastName}`.trim(),
+      yearStanding: normalizedYearStanding,
+      batch: `${normalizedDepartment}-${normalizedYearStanding}`,
       role: 'student',
       password: 'password123'
     });
@@ -1443,6 +1503,9 @@ router.post('/students', [auth, adminOrFacultyAuth], async (req, res) => {
     res.status(201).json(student);
   } catch (error) {
     console.error('Create student error:', error);
+    if (isDuplicateKeyError(error)) {
+      return res.status(400).json({ message: getDuplicateKeyMessage(error) });
+    }
     res.status(500).json({ message: error.message });
   }
 });
@@ -1453,13 +1516,22 @@ router.put('/students/:id', [auth, adminOrFacultyAuth], async (req, res) => {
     const student = await User.findById(req.params.id);
     if (!student || !studentRecordRoles.includes(student.role)) return res.status(404).json({ message: 'Student not found' });
 
+    const normalizedEmail = email ? normalizeEmail(email) : '';
+    if (normalizedEmail && !normalizedEmail.endsWith('@my.xu.edu.ph')) {
+      return res.status(400).json({ message: 'Student accounts must use @my.xu.edu.ph email' });
+    }
+    if (normalizedEmail) {
+      const existing = await User.findOne({ email: normalizedEmail, _id: { $ne: student._id } });
+      if (existing) return res.status(400).json({ message: 'Email already registered' });
+    }
+
     const names = splitName(req.body.fullName || student.fullName);
     student.college = college ?? student.college;
-    student.department = department ?? student.department;
+    student.department = department !== undefined ? String(department).trim() : student.department;
     student.major = major ?? student.major;
-    student.email = email ? String(email).toLowerCase() : student.email;
-    student.firstName = firstName || names.firstName;
-    student.lastName = lastName || names.lastName;
+    student.email = normalizedEmail || student.email;
+    student.firstName = firstName ? String(firstName).trim() : names.firstName;
+    student.lastName = lastName ? String(lastName).trim() : names.lastName;
     student.fullName = `${student.firstName} ${student.lastName}`.trim();
     student.yearStanding = yearStanding ?? student.yearStanding;
     if (student.department && student.yearStanding) student.batch = `${student.department}-${student.yearStanding}`;
@@ -1468,6 +1540,9 @@ router.put('/students/:id', [auth, adminOrFacultyAuth], async (req, res) => {
     res.json(student);
   } catch (error) {
     console.error('Update student error:', error);
+    if (isDuplicateKeyError(error)) {
+      return res.status(400).json({ message: getDuplicateKeyMessage(error) });
+    }
     res.status(500).json({ message: error.message });
   }
 });

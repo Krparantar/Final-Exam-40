@@ -81,7 +81,7 @@ const ManageAccounts = () => {
   };
 
   const validateForm = () => {
-    if (!formData.fullName || !formData.email) {
+    if (!formData.fullName.trim() || !formData.email.trim()) {
       toast.error('Please fill in name and email');
       return false;
     }
@@ -91,7 +91,7 @@ const ManageAccounts = () => {
       return false;
     }
 
-    if (!String(formData.email).toLowerCase().endsWith('@xu.edu.ph')) {
+    if (!formData.email.trim().toLowerCase().endsWith('@xu.edu.ph')) {
       toast.error('Admin and formator accounts must use @xu.edu.ph email');
       return false;
     }
@@ -118,12 +118,13 @@ const ManageAccounts = () => {
   const saveAccount = async (payload) => {
     setSaving(true);
     try {
+      const accountLabel = displayRole(payload.role);
       if (modal.mode === 'edit' && modal.user?._id) {
         await api.put(`/admin/users/${modal.user._id}`, payload);
-        toast.success('User updated successfully');
+        toast.success(`${accountLabel} account updated successfully`);
       } else {
         await api.post('/admin/users', payload);
-        toast.success('User created successfully');
+        toast.success(`${accountLabel} account created successfully`);
       }
       closeModal();
       fetchUsers();
@@ -157,6 +158,8 @@ const ManageAccounts = () => {
     if (!validateForm()) return;
 
     const payload = { ...formData };
+    payload.fullName = payload.fullName.trim();
+    payload.email = payload.email.trim().toLowerCase();
     delete payload.confirmPassword;
     if (!payload.password) delete payload.password;
 
@@ -281,11 +284,14 @@ const ManageAccounts = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
           <div className="w-full max-w-md bg-white p-6 shadow-2xl">
             <h2 className="mb-4 text-xl font-bold text-gray-900">{modal.mode === 'edit' ? 'Edit Account' : 'Add New Account'}</h2>
+            <p className="mb-4 text-sm text-gray-600">
+              Use an @xu.edu.ph email. New account passwords must be at least 8 characters.
+            </p>
             <form onSubmit={handleSubmit} className="space-y-3">
-              <input value={formData.fullName} onChange={(event) => setFormData({ ...formData, fullName: event.target.value })} placeholder="Name" className="h-10 w-full border px-3" />
-              <input type="email" value={formData.email} onChange={(event) => setFormData({ ...formData, email: event.target.value })} placeholder="Email" className="h-10 w-full border px-3" />
-              <input type="password" value={formData.password} onChange={(event) => setFormData({ ...formData, password: event.target.value })} placeholder={modal.mode === 'edit' ? 'New password (optional)' : 'Password'} className="h-10 w-full border px-3" />
-              <input type="password" value={formData.confirmPassword} onChange={(event) => setFormData({ ...formData, confirmPassword: event.target.value })} placeholder="Confirm Password" className="h-10 w-full border px-3" />
+              <input value={formData.fullName} onChange={(event) => setFormData({ ...formData, fullName: event.target.value })} placeholder="Name" className="h-10 w-full border px-3" autoComplete="name" />
+              <input type="email" value={formData.email} onChange={(event) => setFormData({ ...formData, email: event.target.value })} placeholder="Email" className="h-10 w-full border px-3" autoComplete="email" />
+              <input type="password" value={formData.password} onChange={(event) => setFormData({ ...formData, password: event.target.value })} placeholder={modal.mode === 'edit' ? 'New password (optional)' : 'Password'} className="h-10 w-full border px-3" autoComplete="new-password" />
+              <input type="password" value={formData.confirmPassword} onChange={(event) => setFormData({ ...formData, confirmPassword: event.target.value })} placeholder="Confirm Password" className="h-10 w-full border px-3" autoComplete="new-password" />
               <select
                 value={formData.role}
                 onChange={(event) => setFormData({ ...formData, role: event.target.value })}

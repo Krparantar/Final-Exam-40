@@ -128,7 +128,6 @@ function AppContent() {
           <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route path="/" element={<Navigate to="/login" />} />
         </Routes>
-        <Toaster position="top-center" />
       </>
     );
   }
@@ -344,6 +343,7 @@ function App() {
   return (
     <Router>
       <AppContent />
+      <Toaster position="top-center" />
     </Router>
   );
 }

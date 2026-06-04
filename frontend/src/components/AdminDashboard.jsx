@@ -88,6 +88,15 @@ const isBeforeToday = (value) => {
   return selectedDate < today;
 };
 
+const getNotificationMessage = (notification) => {
+  if (!notification) return '';
+  const notified = (notification.sent || 0) + (notification.previewed || 0);
+  const matched = notification.matchedStudents || 0;
+  if (notification.error) return ` ${notification.error}`;
+  if (matched === 0) return ' No matching students were found for email notification.';
+  return ` ${notified}/${matched} student email notifications prepared.`;
+};
+
 const AdminDashboard = () => {
   const [stats, setStats] = useState({
     totalStudents: 0,
@@ -102,6 +111,7 @@ const AdminDashboard = () => {
   const [search, setSearch] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [modal, setModal] = useState({ open: false, mode: 'add', event: null });
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [formData, setFormData] = useState(emptyEvent);
 
   const fetchDashboard = useCallback(async () => {
@@ -196,8 +206,8 @@ const AdminDashboard = () => {
         await api.put(`/admin/events/${modal.event._id}`, payload);
         toast.success('Event updated successfully');
       } else {
-        await api.post('/admin/events', payload);
-        toast.success('Event created successfully');
+        const response = await api.post('/admin/events', payload);
+        toast.success(`Event created successfully.${getNotificationMessage(response.data?.emailNotification)}`);
       }
       closeModal();
       fetchDashboard();
@@ -208,20 +218,23 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleDelete = async (eventId) => {
-    if (!window.confirm('Delete this event? This cannot be undone.')) return;
+  const handleDelete = async () => {
+    if (!deleteTarget?._id) return;
+    setSaving(true);
     try {
-      const response = await api.delete(`/admin/events/${eventId}`);
+      const response = await api.delete(`/admin/events/${deleteTarget._id}`);
       const notification = response.data?.emailNotification;
       if (notification) {
-        const notified = notification.sent + notification.previewed;
-        toast.success(`Event deleted. ${notified}/${notification.matchedStudents} student email notifications prepared.`);
+        toast.success(`Event deleted successfully.${getNotificationMessage(notification)}`);
       } else {
         toast.success('Event deleted successfully');
       }
+      setDeleteTarget(null);
       fetchDashboard();
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to delete event');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -325,7 +338,7 @@ const AdminDashboard = () => {
                     <td className="whitespace-nowrap px-6 py-4 text-sm">
                       <Link to={`/admin/recollections/${event._id}/registrants`} className="mr-4 font-semibold text-[#3a53a5] hover:underline">Registrants</Link>
                       <button onClick={() => openEditModal(event)} className="mr-4 font-semibold text-[#3a53a5] hover:underline">Edit</button>
-                      <button onClick={() => handleDelete(event._id)} className="font-semibold text-red-600 hover:underline">Delete</button>
+                      <button onClick={() => setDeleteTarget(event)} className="font-semibold text-red-600 hover:underline">Delete</button>
                     </td>
                   </tr>
                 ))}
@@ -399,6 +412,40 @@ const AdminDashboard = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4">
+          <div className="w-full max-w-md bg-white p-6 text-center shadow-2xl">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-100 text-red-600">
+              <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M4.93 19h14.14a2 2 0 001.73-3L13.73 4a2 2 0 00-3.46 0L3.2 16a2 2 0 001.73 3z" />
+              </svg>
+            </div>
+            <h2 className="text-xl font-bold text-gray-900">Delete Event?</h2>
+            <p className="mt-2 text-sm text-gray-600">
+              This will delete {deleteTarget.description || 'this event'} and notify matching students when possible.
+            </p>
+            <div className="mt-6 flex justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={saving}
+                className="border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={saving}
+                className="bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {saving ? 'Deleting...' : 'Delete Event'}
+              </button>
+            </div>
           </div>
         </div>
       )}
